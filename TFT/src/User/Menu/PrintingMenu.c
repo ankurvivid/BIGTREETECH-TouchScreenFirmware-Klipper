@@ -507,11 +507,13 @@ void menuPrinting(void)
   bool layerDrawEnabled = false;
   bool lastPause = isPaused();
   bool lastPrinting = isPrinting();
+  bool lastPrintModelIcon = false;
 
   memset(&nowHeat, 0, sizeof(HEATER));
 
   if (lastPrinting)
   {
+    lastPrintModelIcon = isPrintModelIcon();
     setPauseResumeIcon(&printingItems, lastPause);
     printingItems.items[KEY_ICON_5].icon = (isPrintModelIcon()) ? ICON_PREVIEW : ICON_BABYSTEP;
   }
@@ -543,6 +545,15 @@ void menuPrinting(void)
   while (MENU_IS(menuPrinting))
   {
     //Scroll_DispString(&titleScroll, LEFT);  // scroll display file name will take too many CPU cycles
+
+    // A remotely requested thumbnail can finish loading after this menu was
+    // drawn. Refresh the Babystep/Preview icon when its availability changes.
+    if (lastPrinting && lastPrintModelIcon != isPrintModelIcon())
+    {
+      lastPrintModelIcon = isPrintModelIcon();
+      printingItems.items[KEY_ICON_5].icon = lastPrintModelIcon ? ICON_PREVIEW : ICON_BABYSTEP;
+      menuDrawItem(&printingItems.items[KEY_ICON_5], KEY_ICON_5);
+    }
 
     // check nozzle temp change
     if (nowHeat.T[currentTool].current != heatGetCurrentTemp(currentTool) ||

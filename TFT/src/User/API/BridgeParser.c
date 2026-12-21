@@ -123,6 +123,7 @@ void bridgeThumbnailRequest(const char * filename, uint8_t dest, GUI_POINT pos, 
   thumbStream.slot = slot;
   thumbStream.pixels_received = 0;
   thumbStream.total_pixels = 0;
+  thumbStream.flash_bnum = 0;
   thumbStream.start_time = OS_GetTimeMs();
   thumbStream.done = false;
 
@@ -297,7 +298,36 @@ void parseBridgeMessage(char * msg)
     end--;
   }
 
-  if (strncmp(msg, "thumb:", 6) == 0)
+  // Remote print start: print_file:<UTF-8 filename encoded as hexadecimal>.
+  // The bridge sends this for prints started from a host UI. Ask the TFT to
+  // fetch the matching thumbnail through the same M987 streaming protocol.
+  if (strncmp(msg, "print_file:", 11) == 0)
+  {
+    char filename[CMD_MAX_SIZE];
+    const char * p = msg + 11;
+    uint16_t out = 0;
+
+    while (p[0] != '\0' && p[1] != '\0' && out < sizeof(filename) - 1)
+    {
+      uint8_t hi = hexCharVal(p[0]);
+      uint8_t lo = hexCharVal(p[1]);
+      if (hi == 0xFF || lo == 0xFF)
+        break;
+
+      filename[out++] = (char)((hi << 4) | lo);
+      p += 2;
+    }
+    filename[out] = '\0';
+
+    if (out > 0)
+    {
+      GUI_POINT pos = {0, 0};
+      bridgeThumbnailCancel();
+      setPrintModelIcon(false);
+      bridgeThumbnailRequest(filename, THUMB_DEST_FLASH, pos, 0);
+    }
+  }
+  else if (strncmp(msg, "thumb:", 6) == 0)
   {
     bridgeThumbnailParseLine(msg + 6);
   }
