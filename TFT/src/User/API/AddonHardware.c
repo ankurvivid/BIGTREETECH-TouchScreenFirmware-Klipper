@@ -246,21 +246,29 @@ void FIL_BE_CheckRunout(void)
 
 void FIL_FE_CheckRunout(void)
 {
-  static uint32_t nextReminderTime = 0;
+  static uint32_t nextCheck = 0;
+  static uint32_t nextSend[2] = {0, 0};
+  static uint8_t count[2] = {0, 0};
 
-  if (!getPrintRunout() && !getRunoutAlarm())
+  if (!GET_BIT(infoSettings.runout, RUNOUT_ENABLED) || PENDING(nextCheck))
     return;
 
-  if (pausePrint(true, PAUSE_NORMAL) && !getRunoutAlarm())  // if not printing, pausePrint() function will always fail
-  {                                                         // so no useless error message is displayed
-    setRunoutAlarmTrue();
-    popupDialog(DIALOG_TYPE_ALERT, LABEL_WARNING, LABEL_FILAMENT_RUNOUT, LABEL_CONFIRM, LABEL_NULL, setRunoutAlarmFalse, NULL, NULL);
-  }
+  nextCheck = OS_GetTimeMs() + 100;
 
-  if (!PENDING(nextReminderTime) && getRunoutAlarm())
+  uint8_t level[2] = {GPIO_GetLevel(FIL_RUNOUT_PIN), GPIO_GetLevel(FIL_RUNOUT_PIN_1)};
+
+  for (uint8_t i = 0; i < 2; i++)
   {
-    BUZZER_PLAY(SOUND_ERROR);
-    nextReminderTime = OS_GetTimeMs() + FIL_ALARM_REMINDER_TIME;
+    if (level[i] != GET_BIT(infoSettings.runout, RUNOUT_INVERTED))
+    {
+      count[i] = 0;  // filament present
+      continue;
+    }
+
+    if (count[i] < 10)  // needs about 1 s of continuous runout
+      count[i]++;
+    else if (!PENDING(nextSend[i]) && storeCmd("RUNOUT_TFT TOOL=%d\n", i))
+      nextSend[i] = OS_GetTimeMs() + 10000;
   }
 }
 

@@ -228,14 +228,14 @@
 #endif
 
 #if !defined(ST7920_EMULATOR) || defined(SPI3_PIN_SMART_USAGE)
-  // Power Supply Auto Shutdown Detection pin
+  // PS_ON disabled: PB0 is used for T0 runout
   #ifndef PS_ON_PIN
-    #define PS_ON_PIN PB0
+    #define FIL_RUNOUT_PIN   PB0  
   #endif
 
-  // Filament Runout Detection pin
-  #ifndef FIL_RUNOUT_PIN
-    #define FIL_RUNOUT_PIN PB1
+  // Filament Runout Detection pin PB1 is used for T1 runout
+  #ifndef FIL_RUNOUT_PIN_1
+    #define FIL_RUNOUT_PIN_1 PB1
   #endif
 #endif
 
