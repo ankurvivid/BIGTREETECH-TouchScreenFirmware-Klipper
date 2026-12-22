@@ -34,6 +34,7 @@ void PS_ON_Off(void)
 
 #define FIL_POS_E_REFRESH_TIME  2000
 #define FIL_ALARM_REMINDER_TIME 10000
+#define FIL_STATUS_REFRESH_TIME 1000
 
 enum
 {
@@ -148,6 +149,29 @@ static bool FIL_NormalRunoutDetect(void)
   return runout;
 }
 
+// Report the two physical TFT inputs independently to the host bridge.
+// M990 P0/P1 S1 means filament present; S0 means filament runout.
+// The regular refresh also re-synchronizes Mainsail after a bridge reconnect.
+static void FIL_ReportSensorStates(void)
+{
+  static uint32_t nextReportTime = 0;
+
+  if (PENDING(nextReportTime))
+    return;
+
+  nextReportTime = OS_GetTimeMs() + FIL_STATUS_REFRESH_TIME;
+
+  bool inverted = GET_BIT(infoSettings.runout, RUNOUT_INVERTED);
+  bool t0Detected = (GPIO_GetLevel(FIL_RUNOUT_PIN) != inverted);
+
+  storeCmd(t0Detected ? "M990 P0 S1\n" : "M990 P0 S0\n");
+
+  #ifdef FIL_RUNOUT_PIN_1
+    bool t1Detected = (GPIO_GetLevel(FIL_RUNOUT_PIN_1) != inverted);
+    storeCmd(t1Detected ? "M990 P1 S1\n" : "M990 P1 S0\n");
+  #endif
+}
+
 static inline bool FIL_SmartRunoutDetect(void)
 {
   static float lastPosE = 0.0f;
@@ -211,6 +235,9 @@ static inline bool FIL_IsRunout(void)
 
 void FIL_BE_CheckRunout(void)
 {
+  // Publish PB0/PB1 status even when runout pausing is disabled in TFT settings.
+  FIL_ReportSensorStates();
+
   if (!GET_BIT(infoSettings.runout, RUNOUT_ENABLED))  // filament runout turned off
     return;
 
