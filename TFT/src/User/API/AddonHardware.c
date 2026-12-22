@@ -249,8 +249,9 @@ void FIL_FE_CheckRunout(void)
   static uint32_t nextCheck = 0;
   static uint32_t nextSend[2] = {0, 0};
   static uint8_t count[2] = {0, 0};
+  static uint8_t reported[2] = {2, 2};  // 2 = nothing sent yet
 
-  if (!GET_BIT(infoSettings.runout, RUNOUT_ENABLED) || PENDING(nextCheck))
+  if (PENDING(nextCheck))
     return;
 
   nextCheck = OS_GetTimeMs() + 100;
@@ -259,16 +260,20 @@ void FIL_FE_CheckRunout(void)
 
   for (uint8_t i = 0; i < 2; i++)
   {
-    if (level[i] != GET_BIT(infoSettings.runout, RUNOUT_INVERTED))
-    {
-      count[i] = 0;  // filament present
-      continue;
-    }
+    uint8_t runout = (level[i] == GET_BIT(infoSettings.runout, RUNOUT_INVERTED));
 
-    if (count[i] < 10)  // needs about 1 s of continuous runout
-      count[i]++;
-    else if (!PENDING(nextSend[i]) && storeCmd("RUNOUT_TFT TOOL=%d\n", i))
-      nextSend[i] = OS_GetTimeMs() + 10000;
+    count[i] = runout ? (count[i] < 10 ? count[i] + 1 : 10) : 0;
+
+    if (runout && count[i] < 10)  // wait about 1 s before reporting runout
+      continue;
+
+    uint8_t present = !runout;
+
+    if ((reported[i] != present || !PENDING(nextSend[i])) && storeCmd("M990 P%d S%d\n", i, present))
+    {
+      reported[i] = present;
+      nextSend[i] = OS_GetTimeMs() + 5000;
+    }
   }
 }
 
